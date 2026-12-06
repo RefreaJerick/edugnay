@@ -224,7 +224,9 @@
     const visible = students.filter(student => {
       const report = reportFor(student.id);
       return student.displayName.toLowerCase().includes(search) &&
-        (filter === 'all' || filter === 'missing' && !report || report?.status === filter);
+        (filter === 'all' || (filter === 'missing' && !report) ||
+          (filter === 'follow-up' && report?.status === 'confirmed' && report.isAtRisk) ||
+          report?.status === filter);
     });
     $('reports-grid').innerHTML = visible.map(student => {
       const report = reportFor(student.id);

@@ -1,7 +1,6 @@
 /* Shared shell behavior for every portal role. */
 
 const EDUGNAY_SESSION_STORAGE_KEY = 'edugnay_session';
-const EDUGNAY_SCHOOL_ACCENT_CACHE_KEY = 'edugnay_school_accent_v1';
 const EDUGNAY_SCHOOL_BRAND_CACHE_KEY = 'edugnay_school_brand_v1';
 const EDUGNAY_TEACHER_NAV_CACHE_PREFIX = 'edugnay_teacher_sidebar_v1:';
 const EDUGNAY_STUDENT_NAV_CACHE_PREFIX = 'edugnay_student_sidebar_v1:';
@@ -70,7 +69,6 @@ function clearProfileDisplaySnapshot() {
   try {
     sessionStorage.removeItem(EDUGNAY_PROFILE_DISPLAY_KEY);
     sessionStorage.removeItem(EDUGNAY_LEGACY_STUDENT_PROFILE_DISPLAY_KEY);
-    sessionStorage.removeItem(EDUGNAY_SCHOOL_ACCENT_CACHE_KEY);
     sessionStorage.removeItem(EDUGNAY_SCHOOL_BRAND_CACHE_KEY);
   } catch {}
   cachedSchoolBrandObserver?.disconnect();

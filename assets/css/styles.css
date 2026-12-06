@@ -1358,7 +1358,7 @@ html.parent-nav-hide-reports .sidebar a[href*="edugnay-parent-reports.html"] {
   flex: 0 0 36px;
   order: 0;
   border-radius: 50%;
-  background-color: var(--school-accent-sidebar, var(--navy));
+  background-color: var(--navy);
   background-image: url('../images/edUgnay-logo-icon.png');
   background-position: center;
   background-size: 58% 50%;

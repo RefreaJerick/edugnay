@@ -22,23 +22,11 @@ function createControl() {
   return { control, trigger, events };
 }
 
-function boot(saved, supportsSystem = true, controls = [], options = {}) {
+function boot(saved, supportsSystem = true, controls = []) {
   const listeners = {};
   const storage = new Map(saved === undefined ? [] : [['edugnay_theme_v1', saved]]);
-  const session = new Map();
-  if (options.profileSnapshot) session.set('edugnay_profile_display_v1', JSON.stringify(options.profileSnapshot));
-  if (options.schoolAccent) session.set('edugnay_school_accent_v1', JSON.stringify(options.schoolAccent));
-  const rootClasses = new Set();
-  let nextTimerId = 0;
   const media = { matches: false, addEventListener(name, handler) { listeners.media = handler; } };
-  const root = {
-    dataset: {},
-    classList: {
-      add(value) { rootClasses.add(value); },
-      remove(value) { rootClasses.delete(value); },
-      contains(value) { return rootClasses.has(value); }
-    }
-  };
+  const root = { dataset: {} };
   const document = {
     documentElement: root,
     querySelectorAll(selector) { return selector === '[data-theme-control]' ? controls.map(item => item.control) : []; },
@@ -48,21 +36,12 @@ function boot(saved, supportsSystem = true, controls = [], options = {}) {
   const iconRenders = [];
   const window = {
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
-    sessionStorage: {
-      getItem: key => session.get(key) ?? null,
-      setItem: (key, value) => session.set(key, value),
-      removeItem: key => session.delete(key)
-    },
-    location: { pathname: options.pathname || '/' },
-    setTimeout(callback) { nextTimerId += 1; listeners[`timer-${nextTimerId}`] = callback; return nextTimerId; },
-    clearTimeout(id) { delete listeners[`timer-${id}`]; },
-    EDUGNAY_SCHOOL_READY: options.schoolReady,
     matchMedia: supportsSystem ? () => media : undefined,
     lucide: { createIcons(options) { iconRenders.push(options.root); } },
     addEventListener(name, handler) { listeners[name] = handler; }
   };
   vm.runInNewContext(script, { window, document, Set, Event: class { constructor(type) { this.type = type; } } });
-  return { window, document, media, listeners, storage, session, rootClasses, iconRenders };
+  return { window, document, media, listeners, storage, iconRenders };
 }
 
 test('theme is applied before DOM readiness and invalid preferences stay Light', () => {
@@ -156,123 +135,33 @@ test('printing uses Light without changing the saved choice', () => {
   assert.equal(state.document.documentElement.dataset.theme, 'dark');
 });
 
-test('school accent palette follows school context without changing personal theme preference', () => {
-  const state = boot('dark', true, [], {
-    pathname: '/views/admin/edugnay-admin-dashboard.html',
-    profileSnapshot: { version: 1, role: 'school_admin', userId: '7', schoolId: '12' }
-  });
-  assert.equal(state.rootClasses.has('school-accent-pending'), true);
-  state.listeners['edugnay:school-context-updated']({ detail: { id: 12, accentPalette: 'deep-teal' } });
-  assert.equal(state.document.documentElement.dataset.schoolAccent, 'deep-teal');
-  assert.equal(state.rootClasses.has('school-accent-pending'), false);
-  assert.deepEqual(JSON.parse(state.session.get('edugnay_school_accent_v1')), {
-    version: 1, schoolId: '12', palette: 'deep-teal'
-  });
-  state.window.ACADEMIX_THEME.setSchoolAccent('plum');
-  assert.equal(state.document.documentElement.dataset.schoolAccent, 'plum');
-  assert.equal(state.document.documentElement.dataset.theme, 'dark');
-  assert.equal(state.storage.get('edugnay_theme_v1'), 'dark');
-  state.window.ACADEMIX_THEME.setSchoolAccent('not-a-palette');
-  assert.equal(state.document.documentElement.dataset.schoolAccent, 'default-blue');
-  state.window.ACADEMIX_THEME.setSchoolAccent(null);
-  assert.equal(state.document.documentElement.dataset.schoolAccent, undefined);
-});
-
-test('school accent is applied before paint only for the cached school and page role', () => {
-  const profileSnapshot = { version: 1, role: 'teacher', userId: '8', schoolId: '12' };
-  const schoolAccent = { version: 1, schoolId: '12', palette: 'burgundy' };
-  const matching = boot(undefined, true, [], {
-    pathname: '/views/teacher/edugnay-teacher-dashboard.html', profileSnapshot, schoolAccent
-  });
-  assert.equal(matching.document.documentElement.dataset.schoolAccent, 'burgundy');
-  assert.equal(matching.rootClasses.has('school-accent-pending'), false);
-
-  for (const mismatched of [
-    { pathname: '/views/teacher/edugnay-teacher-dashboard.html', profileSnapshot, schoolAccent: { ...schoolAccent, schoolId: '13' } },
-    { pathname: '/views/student/edugnay-student-dashboard.html', profileSnapshot, schoolAccent }
-  ]) {
-    const state = boot(undefined, true, [], mismatched);
-    assert.equal(state.document.documentElement.dataset.schoolAccent, undefined);
-    assert.equal(state.rootClasses.has('school-accent-pending'), true);
-  }
-});
-
-test('school context refresh replaces the cached accent for that school', () => {
-  const state = boot(undefined, true, [], {
-    pathname: '/views/admin/edugnay-admin-dashboard.html',
-    profileSnapshot: { version: 1, role: 'school_admin', userId: '7', schoolId: '12' },
-    schoolAccent: { version: 1, schoolId: '12', palette: 'default-blue' }
-  });
-  assert.equal(state.document.documentElement.dataset.schoolAccent, 'default-blue');
-  state.listeners['edugnay:school-context-updated']({ detail: { id: 12, accentPalette: 'plum' } });
-  assert.equal(state.document.documentElement.dataset.schoolAccent, 'plum');
-  assert.deepEqual(JSON.parse(state.session.get('edugnay_school_accent_v1')), {
-    version: 1, schoolId: '12', palette: 'plum'
-  });
-});
-
-test('public and platform pages ignore school context and do not hide their shell', () => {
-  for (const pathname of ['/', '/views/platform/edugnay-platform-dashboard.html']) {
-    const state = boot(undefined, true, [], { pathname });
-    state.listeners['edugnay:school-context-updated']({ detail: { id: 12, accentPalette: 'plum' } });
-    assert.equal(state.document.documentElement.dataset.schoolAccent, undefined);
-    assert.equal(state.rootClasses.has('school-accent-pending'), false);
-  }
-});
-
-test('an unavailable school context releases the hidden shell on page failure or timeout', () => {
-  const options = {
-    pathname: '/views/student/edugnay-student-dashboard.html',
-    profileSnapshot: { version: 1, role: 'student', userId: '9', schoolId: '12' }
-  };
-  const failed = boot(undefined, true, [], options);
-  failed.listeners['edugnay:page-loading-failed']();
-  assert.equal(failed.rootClasses.has('school-accent-pending'), false);
-
-  const timedOut = boot(undefined, true, [], options);
-  timedOut.listeners['timer-1']();
-  assert.equal(timedOut.rootClasses.has('school-accent-pending'), false);
-});
-
-test('school settings offers all approved accents and previews a real action, link, and selected item', () => {
-  const settings = read('assets/js/admin/schools.js');
+test('portal colors use the shared blue values without a school setting', () => {
   const theme = read('assets/css/theme.css');
-  const pageLoading = read('assets/js/page-loading.js');
-  for (const palette of ['default-blue', 'deep-teal', 'forest-green', 'plum', 'burgundy']) {
-    assert.match(settings, new RegExp(`value: '${palette}'`));
-    assert.match(theme, new RegExp(`data-school-accent="${palette}"`));
-  }
-  assert.match(settings, /name="accentPalette"/);
-  assert.match(settings, /class="top-btn primary" type="button">Primary button/);
-  assert.match(settings, /class="school-accent-preview-link"/);
-  assert.match(settings, /class="nav-item active" href="#schoolAccentPreview" aria-current="page"/);
-  assert.match(settings, /class="school-accent-reset" type="button">Restore default/);
-  assert.match(settings, /defaultPalette\.dispatchEvent\(new Event\('change'/);
-  assert.match(settings, /settings\.accentPalette = values\.accentPalette \|\| 'default-blue'/);
-  assert.match(theme, /\.timetable-button:not\(\.secondary\)/);
-  assert.match(theme, /\.assignment-submit-action/);
-  assert.match(theme, /outline: 2px solid var\(--theme-accent-text\)/);
-  assert.match(theme, /html\.school-accent-pending body :is\(\.sidebar/);
-  assert.match(pageLoading, /school-accent-pending/);
-  assert.match(pageLoading, /edugnay:school-accent-ready/);
-  assert.match(pageLoading, /readyRequested/);
-  assert.match(pageLoading, /edugnay:page-loading-failed/);
+  const settings = read('assets/js/admin/schools.js');
+  const loader = read('assets/js/page-loading.js');
+  assert.doesNotMatch(theme, /data-school-accent|school-accent-pending|deep-teal|forest-green|burgundy/);
+  assert.doesNotMatch(settings, /Portal accent color|accentPalette|schoolAccentPreview/i);
+  assert.match(settings, /Save school profile/);
+  assert.match(theme, /body\[data-page-title\] \.sidebar \{ background: var\(--navy\); \}/);
+  assert.match(theme, /\.grading-banner\s*\{\s*background: linear-gradient\(120deg, var\(--navy\), var\(--blue\) 58%, var\(--blue-mid\)\);/);
+  assert.doesNotMatch(loader, /school-accent/);
+  assert.equal(boot('dark').window.ACADEMIX_THEME.setSchoolAccent, undefined);
 });
 
-test('school accent outlines links and custom focus targets without doubling native control rings', () => {
+test('the portal theme outlines links and custom focus targets without doubling native control rings', () => {
   const theme = read('assets/css/theme.css');
   const styles = read('assets/css/styles.css');
 
-  assert.match(theme, /html\[data-school-accent\] body :is\(a, \[tabindex\]\):focus-visible:not\(button\):not\(input\):not\(select\):not\(textarea\)\s*\{[^}]*outline: 2px solid var\(--theme-accent-text\);[^}]*outline-offset: 2px;/s);
+  assert.match(theme, /html body\[data-page-title\] :is\(a, \[tabindex\]\):focus-visible:not\(button\):not\(input\):not\(select\):not\(textarea\)\s*\{[^}]*outline: 2px solid var\(--theme-accent-text\);[^}]*outline-offset: 2px;/s);
   assert.match(styles, /button:focus-visible,[\s\S]*?\[role="button"\]:focus-visible \{\s*outline: none;\s*box-shadow: 0 0 0 3px var\(--button-focus-ring\);/);
   assert.match(styles, /\.form-input:focus\s*\{[^}]*border-color: var\(--theme-accent-text\);[^}]*box-shadow: 0 0 0 3px var\(--button-focus-ring\);/s);
   assert.match(styles, /select:not\(\[multiple\]\):focus\s*\{[^}]*border-color: var\(--theme-accent-text\) !important;[^}]*box-shadow: 0 0 0 3px var\(--button-focus-ring\);/s);
 });
 
-test('school accent keeps the Narrative Reports pipeline on its solid page surface', () => {
+test('the shared theme keeps the Narrative Reports pipeline on its solid page surface', () => {
   const theme = read('assets/css/theme.css');
   const reportsStyles = read('assets/css/adviser/narrative-reports.css');
-  const gradientRule = theme.match(/html\[data-school-accent\] body \.grading-banner\s*\{([^}]*)\}/);
+  const gradientRule = theme.match(/html body\[data-page-title\] \.grading-banner\s*\{([^}]*)\}/);
   const pipelineSurfaceRule = [...reportsStyles.matchAll(/\.pipeline-banner\s*\{([^}]*)\}/g)]
     .map(match => match[1])
     .filter(rule => /background:\s*var\(--surface-blue\)/.test(rule))
@@ -284,48 +173,45 @@ test('school accent keeps the Narrative Reports pipeline on its solid page surfa
   assert.ok(pipelineSurfaceRule);
 });
 
-test('school accent gives the Teacher Classes section header a solid palette shade', () => {
+test('the shared theme gives the Teacher Classes section header a solid palette shade', () => {
   const theme = read('assets/css/theme.css');
-  const gradientRule = theme.match(/html\[data-school-accent\] body \.grading-banner\s*\{([^}]*)\}/);
+  const gradientRule = theme.match(/html body\[data-page-title\] \.grading-banner\s*\{([^}]*)\}/);
 
   assert.ok(gradientRule);
   assert.match(gradientRule[1], /background:\s*linear-gradient/);
   assert.doesNotMatch(gradientRule[1], /\.section-header|\.profile-header-card/);
-  assert.match(theme, /html\[data-school-accent\] body :is\(\.section-header, \.pipeline-banner\) \{ background: var\(--school-accent-sidebar\); \}/);
+  assert.match(theme, /html body\[data-page-title\] :is\(\.section-header,[^)]*\) \{ background: var\(--navy\); \}/);
 });
 
-test('school accent keeps shared profile header cards on a solid palette shade', () => {
+test('the shared theme keeps profile header cards on a solid palette shade', () => {
   const theme = read('assets/css/theme.css');
-  const gradientRule = theme.match(/html\[data-school-accent\] body \.grading-banner\s*\{\s*background: linear-gradient/);
+  const gradientRule = theme.match(/html body\[data-page-title\] \.grading-banner\s*\{\s*background: linear-gradient/);
 
   assert.ok(gradientRule);
   assert.doesNotMatch(gradientRule[0], /profile-header-card/);
-  assert.match(theme, /html\[data-school-accent\] body \.profile-header-card \{ background: var\(--school-accent-sidebar\); \}/);
+  assert.match(theme, /html body\[data-page-title\] \.profile-header-card \{ background: var\(--navy\); \}/);
 });
 
 test('school portal overview banners use a solid palette shade', () => {
   const theme = read('assets/css/theme.css');
-  const sharedGradientRule = theme.match(/html\[data-school-accent\] body \.grading-banner\s*\{([^}]*)\}/);
+  const sharedGradientRule = theme.match(/html body\[data-page-title\] \.grading-banner\s*\{([^}]*)\}/);
 
   assert.ok(sharedGradientRule);
   assert.match(sharedGradientRule[1], /background:\s*linear-gradient/);
   assert.doesNotMatch(sharedGradientRule[1], /\.portal-overview|\.profile-header-card/);
-  assert.match(theme, /html\[data-school-accent\] body \.portal-overview \{ background: var\(--school-accent-sidebar\); \}/);
+  assert.match(theme, /html body\[data-page-title\] \.portal-overview \{ background: var\(--navy\); \}/);
 });
 
-test('school accent keeps the Journal Settings header on the neutral surface', () => {
+test('the shared theme keeps the Journal Settings header on the neutral surface', () => {
   const theme = read('assets/css/theme.css');
   const journals = read('assets/css/teacher/journals.css');
-  const pendingRule = theme.match(/html\.school-accent-pending body :is\(([^)]*)\)/);
   const neutralHeaderRule = [...journals.matchAll(/\.settings-drawer-head\s*\{([^}]*)\}/g)]
     .map(match => match[1])
     .find(rule => /background:\s*var\(--theme-surface\)/.test(rule));
 
-  assert.doesNotMatch(theme, /html\[data-school-accent\] body \.settings-drawer-head\s*\{[^}]*background:/);
+  assert.doesNotMatch(theme, /html body\[data-page-title\] \.settings-drawer-head\s*\{[^}]*background:/);
   assert.ok(neutralHeaderRule);
   assert.match(neutralHeaderRule, /border-bottom:\s*1px solid var\(--gray-200\);/);
-  assert.ok(pendingRule);
-  assert.match(pendingRule[1], /.settings-drawer-head/);
 });
 
 test('every page has one static toggle and pre-paint theme loading', () => {
