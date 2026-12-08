@@ -51,7 +51,7 @@ test('guard school context returns only the fields needed by its shell', async (
     queryCount += 1;
     return [[{
       id: 7, name: 'Test School', shortName: 'TS', schoolType: 'jhs', schoolYear: '2026-2027',
-      logoPath: null, email: 'private@example.test', address: 'Private address'
+      logoPath: null, accentPalette: 'deep-teal', email: 'private@example.test', address: 'Private address'
     }]];
   } };
   const res = {
@@ -64,12 +64,12 @@ test('guard school context returns only the fields needed by its shell', async (
   assert.equal(failure, undefined);
   assert.equal(queryCount, 1, 'guard context does not load academic periods');
   assert.deepEqual(Object.keys(res.data.school).sort(), [
-    'activeDivision', 'attendanceEnabled', 'divisions', 'gradesPageEnabled', 'id',
+    'accentPalette', 'activeDivision', 'attendanceEnabled', 'divisions', 'gradesPageEnabled', 'id',
     'journalsEnabled', 'logoUrl', 'name', 'narrativeReportsEnabled', 'schoolLevels', 'schoolType',
     'schoolYear', 'sfTemplatesEnabled', 'shortName'
   ].sort());
   assert.equal(res.data.school.shortName, 'TS');
-  assert.equal(Object.hasOwn(res.data.school, 'accentPalette'), false);
+  assert.equal(res.data.school.accentPalette, 'deep-teal');
   assert.equal(Object.hasOwn(res.data.school, 'email'), false);
   assert.equal(Object.hasOwn(res.data.school, 'address'), false);
 });

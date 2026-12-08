@@ -6,9 +6,9 @@ let database;
 databaseModule.getDatabase = () => database;
 const { updateSchoolSettings } = require('../controllers/schoolsController');
 
-async function saveWithDeadlocks(deadlocks, body = { name: 'Updated School' }) {
+async function saveWithDeadlocks(deadlocks, accentPaletteOrBody) {
   const calls = [];
-  const school = { id: 12, name: 'Current School', email: 'school@example.com', schoolEmailDomain: 'cs.academix.test', notificationEmail: null };
+  const school = { id: 12, name: 'Current School', email: 'school@example.com', schoolEmailDomain: 'cs.academix.test', notificationEmail: null, accentPalette: 'default-blue' };
   let updateSql = '';
   let settingsUpdateSql = '';
   const connection = {
@@ -26,6 +26,7 @@ async function saveWithDeadlocks(deadlocks, body = { name: 'Updated School' }) {
       if (sql.includes('UPDATE school_settings SET')) {
         settingsUpdateSql = sql;
         school.notificationEmail = params[0];
+        school.accentPalette = params[1];
       }
       return [{}];
     }
@@ -33,6 +34,9 @@ async function saveWithDeadlocks(deadlocks, body = { name: 'Updated School' }) {
   database = { getConnection: async () => connection, execute: connection.execute.bind(connection) };
   let response;
   let failure;
+  const body = { name: 'Updated School' };
+  if (typeof accentPaletteOrBody === 'string') body.accentPalette = accentPaletteOrBody;
+  else if (accentPaletteOrBody) Object.assign(body, accentPaletteOrBody);
   await updateSchoolSettings(
     { user: { id: 31, role: 'school_admin', schoolId: 12 }, body },
     { status(code) { this.code = code; return this; }, json(data) { response = { status: this.code, data }; } },
@@ -64,18 +68,26 @@ test('editing school contact settings never changes its login domain', async () 
   assert.equal(response.data.school.schoolEmailDomain, 'cs.academix.test');
 });
 
-test('school admin can save the notification email without a palette', async () => {
-  const { response, failure, settingsUpdateSql } = await saveWithDeadlocks(0, { notificationEmail: 'alerts@example.test' });
+test('school admin can save an approved accent palette for the school', async () => {
+  const { response, failure, settingsUpdateSql } = await saveWithDeadlocks(0, 'deep-teal');
   assert.equal(failure, undefined);
-  assert.equal(response.data.school.notificationEmail, 'alerts@example.test');
-  assert.doesNotMatch(settingsUpdateSql, /accent_palette/);
+  assert.equal(response.data.school.accentPalette, 'deep-teal');
+  assert.match(settingsUpdateSql, /accent_palette=\?/);
 });
 
-test('school settings rejects the retired palette field before writing', async () => {
-  const { response, failure, calls } = await saveWithDeadlocks(0, { name: 'Updated School', accentPalette: 'deep-teal' });
+test('school admin can save the notification email alongside the palette', async () => {
+  const { response, failure, settingsUpdateSql } = await saveWithDeadlocks(0, { notificationEmail: 'alerts@example.test', accentPalette: 'plum' });
+  assert.equal(failure, undefined);
+  assert.equal(response.data.school.notificationEmail, 'alerts@example.test');
+  assert.equal(response.data.school.accentPalette, 'plum');
+  assert.match(settingsUpdateSql, /notification_email=\?, accent_palette=\?/);
+});
+
+test('school settings rejects unknown accent palette names before writing', async () => {
+  const { response, failure, calls } = await saveWithDeadlocks(0, 'neon-orange');
   assert.equal(response, undefined);
   assert.equal(failure.status, 400);
-  assert.match(failure.message, /Provide valid school settings/);
+  assert.match(failure.message, /available school accent colors/);
   assert.deepEqual(calls, [], 'invalid palette values should be rejected before opening a DB connection');
 });
 
@@ -92,7 +104,7 @@ test('school settings cannot change the current academic year label', async () =
 test('only a school admin can change school branding settings', async () => {
   let failure;
   await updateSchoolSettings(
-    { user: { id: 32, role: 'teacher', schoolId: 12 }, body: { name: 'Updated School' } },
+    { user: { id: 32, role: 'teacher', schoolId: 12 }, body: { accentPalette: 'plum' } },
     { status() { return this; }, json() { assert.fail('A teacher must not update school settings.'); } },
     error => { failure = error; }
   );

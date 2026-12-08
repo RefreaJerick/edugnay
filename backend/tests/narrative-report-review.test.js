@@ -714,7 +714,7 @@ test('report pipeline keeps its desktop stages and exposes the grouped mobile fl
   assert.match(livePipelineStyles, /\.pipeline-flow::before\s*\{\s*display:\s*none;\s*\}/);
   assert.match(livePipelineStyles, /\.flow-step:not\(\.final\)::after\s*\{[^}]*left:\s*calc\(50% \+ 12px\);[^}]*right:\s*calc\(-50% \+ 12px\);[^}]*background-image:\s*radial-gradient\(circle, rgba\(255, 255, 255, \.36\) 1px, transparent 1\.3px\);[^}]*background-size:\s*8px 2px;[^}]*background-repeat:\s*repeat-x;/s);
   assert.match(livePipelineStyles, /@media \(max-width: 940px\)\s*\{\s*\.flow-step:not\(\.final\)::after \{ display: none; \}\s*\}/);
-  assert.match(livePipelineStyles, /\.flow-step-icon\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;[^}]*color:\s*#8bbcff;/s);
+  assert.match(livePipelineStyles, /\.flow-step-icon\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;[^}]*color:\s*var\(--school-accent-on-dark, #8bbcff\);/s);
   assert.match(livePipelineStyles, /\.flow-step-icon svg\s*\{\s*width:\s*22px;\s*height:\s*22px;\s*\}/);
   assert.match(livePipelineStyles, /\.flow-step\.ai \.flow-step-icon\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*#c4b5fd;/s);
   assert.match(livePipelineStyles, /\.flow-step\.final \.flow-step-icon\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--gold-light\);/s);
@@ -735,7 +735,7 @@ test('report pipeline keeps its desktop stages and exposes the grouped mobile fl
   assert.match(pipelineStyles, /#pipeline-toggle:focus-visible\s*\{\s*outline:\s*2px solid rgba\(255, 255, 255, \.82\);\s*outline-offset:\s*2px;\s*box-shadow:\s*none;\s*\}/);
   assert.match(pipelineStyles, /\.pipeline-data-sources\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s);
   assert.match(pipelineStyles, /\.pipeline-data-group \.flow-step\s*\{[^}]*grid-template-columns:\s*22px minmax\(0, 1fr\);[^}]*gap:\s*2px 8px;[^}]*border:\s*1px solid var\(--pipeline-card-border\);[^}]*background:\s*var\(--pipeline-card-surface\);/s);
-  assert.match(pipelineStyles, /\.pipeline-data-group \.flow-step-icon\s*\{[^}]*width:\s*22px;[^}]*height:\s*22px;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*#8bbcff;/s);
+  assert.match(pipelineStyles, /\.pipeline-data-group \.flow-step-icon\s*\{[^}]*width:\s*22px;[^}]*height:\s*22px;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--school-accent-on-dark, #8bbcff\);/s);
   assert.match(pipelineStyles, /\.pipeline-data-group \.flow-step-icon svg\s*\{\s*width:\s*20px;\s*height:\s*20px;\s*\}/);
   assert.match(pipelineStyles, /\.pipeline-data-group \.flow-step-label\s*\{\s*color:\s*var\(--pipeline-strong-text\);/);
   assert.match(pipelineStyles, /\.pipeline-data-group \.flow-step-sub\s*\{\s*color:\s*var\(--pipeline-muted-text\);/);

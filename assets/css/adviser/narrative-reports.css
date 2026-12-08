@@ -1594,7 +1594,7 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  color: #8bbcff;
+  color: var(--school-accent-on-dark, #8bbcff);
 }
 .flow-step-icon svg { width: 22px; height: 22px; }
 .flow-step.ai .flow-step-icon {
@@ -1907,7 +1907,7 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
-    color: #8bbcff;
+    color: var(--school-accent-on-dark, #8bbcff);
   }
   .pipeline-data-group .flow-step-icon svg { width: 20px; height: 20px; }
   .pipeline-data-group .flow-step-label,

@@ -20,6 +20,12 @@ test('fresh schema includes every table created by the numbered migrations', () 
   }
 });
 
+test('school accent column is present for fresh and upgraded databases', () => {
+  assert.match(schema, /accent_palette VARCHAR\(24\) NOT NULL DEFAULT 'default-blue'/);
+  assert.doesNotMatch(readMigration('079'), /DROP COLUMN/i);
+  assert.match(readMigration('080'), /ADD COLUMN IF NOT EXISTS accent_palette VARCHAR\(24\) NOT NULL DEFAULT 'default-blue'/);
+});
+
 test('fresh schema includes final school-scoped constraints and child ownership', () => {
   for (const number of ['021', '022', '025']) {
     const sql = readMigration(number);
