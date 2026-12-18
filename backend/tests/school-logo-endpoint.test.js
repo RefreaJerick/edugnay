@@ -24,7 +24,7 @@ async function callGetSchoolLogo() {
   await getSchoolLogo(
     { params: { schoolId: '19' }, user: { id: 1, role: 'platform_admin', schoolId: null } },
     {
-      set(headers) { result.headers = headers; return this; },
+      set(headers) { result.headers = { ...result.headers, ...headers }; return this; },
       status(code) { result.status = code; return this; },
       send(data) { result.data = data; return this; }
     },
@@ -55,7 +55,7 @@ test('school logo endpoint reads stored bytes and sends the image content type',
   assert.equal(result.status, 200);
   assert.deepEqual(result.data, image);
   assert.equal(result.headers['Content-Type'], 'image/png');
-  assert.equal(result.headers['Cache-Control'], 'no-store');
+  assert.equal(result.headers['Cache-Control'], 'private, no-cache');
   assert.equal(result.headers['X-Content-Type-Options'], 'nosniff');
   assert.equal(result.headers['Cross-Origin-Resource-Policy'], 'cross-origin');
 });

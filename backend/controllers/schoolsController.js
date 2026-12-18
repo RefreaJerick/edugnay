@@ -3,7 +3,9 @@ const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
 const { getDatabase } = require('../config/database');
-const { getSchoolLogoUrl, logoDirectory, saveSchoolLogo } = require('../config/schoolLogos');
+const { deleteSchoolLogo, getSchoolLogoUrl, logoDirectory, saveSchoolLogo } = require('../config/schoolLogos');
+const { setPrivateImageCache } = require('../utils/privateImageCache');
+const { readDisplayImage } = require('../config/imageDisplayCopies');
 const { deleteAvatar } = require('../config/avatars');
 const { writeAuditLog } = require('../utils/auditLog');
 const { studentCanAccessJournal } = require('../utils/studentJournalAccess');
@@ -463,7 +465,7 @@ async function registerSchool(req, res, next) {
     });
   } catch (error) {
     if (connection && !committed) await connection.rollback();
-    if (logoName && !committed) await fs.unlink(path.join(logoDirectory, logoName)).catch(() => {});
+    if (logoName && !committed) await deleteSchoolLogo(logoName).catch(() => {});
     if (error.code === 'ER_DUP_ENTRY') error = createError('A school or administrator email already exists.', 409);
     next(error);
   } finally { connection?.release(); }
@@ -794,7 +796,7 @@ async function resubmitSchoolRegistration(req, res, next) {
     await connection.commit();
     committed = true;
     if (logoName && /^[a-f0-9-]{36}\.(png|jpg|webp)$/.test(school.logoPath || '')) {
-      await fs.unlink(path.join(logoDirectory, school.logoPath)).catch(() => {});
+      await deleteSchoolLogo(school.logoPath).catch(() => {});
     }
     platformAdmins.forEach(user => { sendSchoolRegistrationSubmittedEmail(user, { name }).catch(console.error); });
     res.status(200).json({
@@ -807,7 +809,7 @@ async function resubmitSchoolRegistration(req, res, next) {
     });
   } catch (error) {
     if (connection && !committed) await connection.rollback();
-    if (logoName && !committed) await fs.unlink(path.join(logoDirectory, logoName)).catch(() => {});
+    if (logoName && !committed) await deleteSchoolLogo(logoName).catch(() => {});
     if (error.code === 'ER_DUP_ENTRY') error = createError('A school registration field conflicts with an existing record.', 409);
     next(error);
   } finally {
@@ -911,14 +913,6 @@ async function getSchoolLogo(req, res, next) {
     }
     const school = await getSchoolRecord(getDatabase(), schoolId);
     if (!school?.logoUrl) throw createError('School logo not found.', 404);
-    const filePath = path.join(logoDirectory, school.logoPath);
-    let image;
-    try {
-      image = await fs.readFile(filePath);
-    } catch (error) {
-      if (error.code === 'ENOENT') throw createError('School logo not found.', 404);
-      throw error;
-    }
     const extension = path.extname(school.logoPath).toLowerCase();
     const contentType = {
       '.png': 'image/png',
@@ -926,13 +920,20 @@ async function getSchoolLogo(req, res, next) {
       '.jpeg': 'image/jpeg',
       '.webp': 'image/webp'
     }[extension];
+    let selected;
+    try {
+      selected = await readDisplayImage(logoDirectory, school.logoPath, 'logo', contentType);
+    } catch (error) {
+      if (error.code === 'ENOENT') throw createError('School logo not found.', 404);
+      throw error;
+    }
     res.set({
-      'Content-Type': contentType,
-      'Cache-Control': 'no-store',
+      'Content-Type': selected.mimeType,
       'X-Content-Type-Options': 'nosniff',
       'Cross-Origin-Resource-Policy': 'cross-origin'
     });
-    res.status(200).send(image);
+    if (setPrivateImageCache(req, res, selected.version)) return res.status(304).end();
+    res.status(200).send(selected.bytes);
   } catch (error) { next(error); }
 }
 
@@ -954,12 +955,12 @@ async function updateSchoolLogo(req, res, next) {
     await connection.commit();
     committed = true;
     if (/^[a-f0-9-]{36}\.(png|jpg|webp)$/.test(school.logoPath || '')) {
-      await fs.unlink(path.join(logoDirectory, school.logoPath)).catch(() => {});
+      await deleteSchoolLogo(school.logoPath).catch(() => {});
     }
     res.json({ school: updatedSchool });
   } catch (error) {
     if (connection && !committed) await connection.rollback();
-    if (logoName && !committed) await fs.unlink(path.join(logoDirectory, logoName)).catch(() => {});
+    if (logoName && !committed) await deleteSchoolLogo(logoName).catch(() => {});
     next(error);
   } finally { connection?.release(); }
 }
@@ -1069,7 +1070,7 @@ async function deletePlatformSchool(req, res, next) {
     committed = true;
     let fileCleanupFailed = false;
     if (getSchoolLogoUrl({ id: schoolId, logoPath: school.logoPath })) {
-      try { await fs.unlink(path.join(logoDirectory, school.logoPath)); }
+      try { await deleteSchoolLogo(school.logoPath); }
       catch (error) {
         if (error.code !== 'ENOENT') {
           fileCleanupFailed = true;

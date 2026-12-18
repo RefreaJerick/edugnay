@@ -210,6 +210,104 @@ test('assigned student can open an image from the private dot-directory', async 
   }
 });
 
+for (const [type, mimeType] of [['jpg', 'image/jpeg'], ['png', 'image/png']]) {
+  test(`inline ${type} material revalidates without downloading unchanged bytes`, async () => {
+    const original = { type: material.type, mimeType: material.mimeType, storedFileName: material.storedFileName };
+    material.type = type;
+    material.mimeType = mimeType;
+    material.storedFileName = `${crypto.randomUUID()}.${type}`;
+    const filePath = path.join(materialUploadDirectory, material.storedFileName);
+    await fs.writeFile(filePath, 'First image bytes');
+    try {
+      const user = { id: 12, schoolId: 1, role: 'student' };
+      const first = await requestMaterial(user);
+      assert.equal(first.status, 200);
+      assert.equal(first.headers.get('content-type'), mimeType);
+      assert.match(first.headers.get('content-disposition'), /^inline/);
+      assert.equal(first.headers.get('cache-control'), 'private, no-cache');
+      assert.equal(await first.text(), 'First image bytes');
+      const etag = first.headers.get('etag');
+      assert.match(etag, /^"[^"]+"$/);
+
+      const repeat = await requestMaterial(user, { 'If-None-Match': etag });
+      assert.equal(repeat.status, 304);
+      assert.equal(repeat.headers.get('cache-control'), 'private, no-cache');
+      assert.equal(await repeat.text(), '');
+
+      await fs.writeFile(filePath, 'New image bytes with a different size');
+      const replaced = await requestMaterial(user, { 'If-None-Match': etag });
+      assert.equal(replaced.status, 200);
+      assert.notEqual(replaced.headers.get('etag'), etag);
+      assert.equal(await replaced.text(), 'New image bytes with a different size');
+    } finally {
+      await fs.rm(filePath, { force: true });
+      Object.assign(material, original);
+    }
+  });
+}
+
+test('an image validator cannot bypass current material access', async () => {
+  const original = { type: material.type, mimeType: material.mimeType, storedFileName: material.storedFileName };
+  material.type = 'png';
+  material.mimeType = 'image/png';
+  material.storedFileName = `${crypto.randomUUID()}.png`;
+  const filePath = path.join(materialUploadDirectory, material.storedFileName);
+  await fs.writeFile(filePath, 'Image material');
+  try {
+    const user = { id: 12, schoolId: 1, role: 'student' };
+    const first = await requestMaterial(user);
+    const etag = first.headers.get('etag');
+    assert.equal(first.status, 200);
+    assert.ok(etag);
+    studentEnrolled = false;
+    assert.equal((await requestMaterial(user, { 'If-None-Match': etag })).status, 404);
+    studentEnrolled = true;
+    material.status = 'draft';
+    assert.equal((await requestMaterial(user, { 'If-None-Match': etag })).status, 404);
+    material.status = 'published';
+    assert.equal((await requestMaterial({ ...user, schoolId: 2 }, { 'If-None-Match': etag })).status, 404);
+  } finally {
+    studentEnrolled = true;
+    material.status = 'published';
+    await fs.rm(filePath, { force: true });
+    Object.assign(material, original);
+  }
+});
+
+test('inline image download remains an uncached original attachment', async () => {
+  const original = { type: material.type, mimeType: material.mimeType,
+    storedFileName: material.storedFileName, originalFileName: material.originalFileName };
+  material.type = 'jpg';
+  material.mimeType = 'image/jpeg';
+  material.storedFileName = `${crypto.randomUUID()}.jpg`;
+  material.originalFileName = 'lesson-photo.jpg';
+  const filePath = path.join(materialUploadDirectory, material.storedFileName);
+  await fs.writeFile(filePath, 'Original image bytes');
+  try {
+    const response = await requestMaterial({ id: 12, schoolId: 1, role: 'student' }, {}, '?download=1');
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-disposition'), /attachment; filename="lesson-photo\.jpg"/);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.equal(await response.text(), 'Original image bytes');
+  } finally {
+    await fs.rm(filePath, { force: true });
+    Object.assign(material, original);
+  }
+});
+
+test('missing image does not return 304 for a supplied validator', async () => {
+  const original = { type: material.type, mimeType: material.mimeType, storedFileName: material.storedFileName };
+  material.type = 'png';
+  material.mimeType = 'image/png';
+  material.storedFileName = `${crypto.randomUUID()}.png`;
+  try {
+    const response = await requestMaterial({ id: 12, schoolId: 1, role: 'student' },
+      { 'If-None-Match': '"old-image"' });
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { message: 'The material file is unavailable.' });
+  } finally { Object.assign(material, original); }
+});
+
 test('assigned student can download an Office file from the private dot-directory', async () => {
   const original = { type: material.type, mimeType: material.mimeType,
     originalFileName: material.originalFileName, storedFileName: material.storedFileName };
@@ -223,6 +321,7 @@ test('assigned student can download an Office file from the private dot-director
     const response = await requestMaterial({ id: 12, schoolId: 1, role: 'student' });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-disposition'), /attachment; filename="lesson\.docx"/);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
     assert.equal(await response.text(), 'Office material');
   } finally {
     await fs.rm(filePath, { force: true });
@@ -241,6 +340,7 @@ test('video byte ranges still stream from the private dot-directory', async () =
     const response = await requestMaterial({ id: 12, schoolId: 1, role: 'student' }, { Range: 'bytes=2-5' });
     assert.equal(response.status, 206);
     assert.equal(response.headers.get('content-range'), 'bytes 2-5/10');
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
     assert.equal(await response.text(), '2345');
   } finally {
     await fs.rm(filePath, { force: true });

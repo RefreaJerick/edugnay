@@ -1445,6 +1445,10 @@ html[data-theme="dark"] .onboarding-showcase-action-install:focus-visible {
   min-height: 0;
 }
 
+.onboarding-showcase-preview-media picture {
+  display: contents;
+}
+
 .onboarding-showcase-placeholder {
   display: flex;
   align-items: center;

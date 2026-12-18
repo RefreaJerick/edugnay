@@ -5,6 +5,7 @@ const { getDatabase } = require('../config/database');
 const { classHasStartedSql } = require('../utils/shsClassTerms');
 const { materialUploadDirectory, materialTypes } = require('../config/uploads');
 const { writeAuditLog } = require('../utils/auditLog');
+const { setPrivateImageCache } = require('../utils/privateImageCache');
 const { assertElectiveStudent, assertElectiveTeacher } = require('../utils/shsTeachingAccess');
 const { COMMUNICATION_COMPONENTS, isCommunicationComponentCode } = require('../config/shsCommunication');
 
@@ -508,6 +509,10 @@ async function openMaterial(req, res, next) {
       return stream.pipe(res);
     }
     if (['pdf', 'jpg', 'png'].includes(material.type)) {
+      if (material.type === 'jpg' || material.type === 'png') {
+        const version = `${material.storedFileName}:${stats.size}:${stats.mtimeMs}:original`;
+        if (setPrivateImageCache(req, res, version)) return res.status(304).end();
+      }
       res.setHeader('Content-Type', material.mimeType);
       res.setHeader('Content-Disposition', `inline; filename="material.${material.type}"`);
       return res.sendFile(filePath, { dotfiles: 'allow' });

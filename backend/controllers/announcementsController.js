@@ -4,6 +4,8 @@ const { wakeAnnouncementEmailWorker } = require('../workers/announcementEmailWor
 const { deleteAnnouncementImage, imageDirectory, saveAnnouncementImage } = require('../config/announcementImages');
 const fs = require('fs');
 const path = require('path');
+const { setPrivateImageCache } = require('../utils/privateImageCache');
+const { selectDisplayImage } = require('../config/imageDisplayCopies');
 
 const ANNOUNCEMENT_STATUSES = new Set(['draft', 'scheduled', 'published']);
 const ANNOUNCEMENT_PRIORITIES = new Set(['normal', 'high', 'event']);
@@ -444,8 +446,29 @@ async function getAnnouncementImage(req, res, next) {
     const name = rows[0]?.imagePath;
     if (!name || !/^[a-f0-9-]{36}\.(png|jpg|webp)$/.test(name)) throw createError('Announcement image was not found.', 404);
     const mime = name.endsWith('.png') ? 'image/png' : name.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
-    res.set({ 'Content-Type': mime, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-    fs.createReadStream(path.join(imageDirectory, name))
+    let selected;
+    try { selected = await selectDisplayImage(imageDirectory, name, 'announcement', mime); }
+    catch (error) { if (error.code === 'ENOENT') throw createError('Announcement image was not found.', 404); throw error; }
+    let handle;
+    try { handle = await fs.promises.open(selected.filePath, 'r'); }
+    catch (error) {
+      if (selected.mimeType !== 'image/webp' || selected.filePath === path.join(imageDirectory, name)) {
+        if (error.code === 'ENOENT') throw createError('Announcement image was not found.', 404);
+        throw error;
+      }
+      selected = { filePath: path.join(imageDirectory, name), mimeType: mime, version: `${name}:original` };
+      try { handle = await fs.promises.open(selected.filePath, 'r'); }
+      catch (sourceError) {
+        if (sourceError.code === 'ENOENT') throw createError('Announcement image was not found.', 404);
+        throw sourceError;
+      }
+    }
+    res.set({ 'Content-Type': selected.mimeType, 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff' });
+    if (setPrivateImageCache(req, res, selected.version)) {
+      await handle.close();
+      return res.status(304).end();
+    }
+    handle.createReadStream()
       .on('error', error => next(error.code === 'ENOENT' ? createError('Announcement image was not found.', 404) : error))
       .pipe(res);
   } catch (error) { next(error); }

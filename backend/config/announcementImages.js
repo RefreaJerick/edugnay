@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const multer = require('multer');
+const { deleteDisplayCopy, ensureDisplayCopy } = require('./imageDisplayCopies');
 
 const imageDirectory = path.resolve(process.env.ANNOUNCEMENT_IMAGE_DIRECTORY || path.join(os.homedir(), '.academix', 'uploads', 'announcements'));
 const workspaceDirectory = path.resolve(__dirname, '..', '..');
@@ -39,12 +40,14 @@ async function saveAnnouncementImage(file) {
   await fs.mkdir(imageDirectory, { recursive: true });
   const name = `${crypto.randomUUID()}${type.extension}`;
   await fs.writeFile(path.join(imageDirectory, name), file.buffer, { flag: 'wx' });
+  await ensureDisplayCopy(imageDirectory, name, 'announcement').catch(() => {});
   return name;
 }
 
 async function deleteAnnouncementImage(name) {
   if (/^[a-f0-9-]{36}\.(png|jpg|webp)$/.test(name || '')) {
     await fs.unlink(path.join(imageDirectory, name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    await deleteDisplayCopy(imageDirectory, name);
   }
 }
 

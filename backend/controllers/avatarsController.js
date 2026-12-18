@@ -1,6 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { getDatabase } = require('../config/database');
+const { setPrivateImageCache } = require('../utils/privateImageCache');
+const { readDisplayImage } = require('../config/imageDisplayCopies');
 const {
   AVATAR_ERROR, avatarDirectory, avatarFields, avatarMimeType, deleteAvatar, saveAvatar
 } = require('../config/avatars');
@@ -185,20 +187,20 @@ async function getAvatar(req, res, next) {
       throw createError('Avatar not found.', 404);
     }
     const mimeType = avatarMimeType(owner.avatarFilename);
-    let bytes;
+    let selected;
     try {
-      bytes = await fs.readFile(path.join(avatarDirectory, owner.avatarFilename));
+      selected = await readDisplayImage(avatarDirectory, owner.avatarFilename, 'avatar', mimeType);
     } catch (error) {
       if (error.code === 'ENOENT') throw createError('Avatar not found.', 404);
       throw error;
     }
     res.set({
-      'Content-Type': mimeType,
-      'Cache-Control': 'private, no-store',
+      'Content-Type': selected.mimeType,
       'Cross-Origin-Resource-Policy': 'same-site',
       'X-Content-Type-Options': 'nosniff'
     });
-    res.status(200).send(bytes);
+    if (setPrivateImageCache(req, res, selected.version)) return res.status(304).end();
+    res.status(200).send(selected.bytes);
   } catch (error) {
     next(error);
   }

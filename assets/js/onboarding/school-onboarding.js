@@ -6,6 +6,7 @@ const SCHOOL_LEVELS = window.EDUGNAY_CONFIG.grades.map(item => ({ value: item.ke
         description: 'Manage accounts, sections, academic periods, grading rules, and portal access from one school workspace.',
         previewLabel: 'School Management preview',
         imageSrc: '../../assets/images/onboarding/class-management.png',
+        imageWebpSrc: '../../assets/images/onboarding/class-management.webp',
         imageAlt: ''
       },
       {
@@ -14,6 +15,7 @@ const SCHOOL_LEVELS = window.EDUGNAY_CONFIG.grades.map(item => ({ value: item.ke
         description: 'Teachers can manage sections, assignments, score recording, and reviewable QR attendance in one workflow.',
         previewLabel: 'Teaching Tools preview',
         imageSrc: '../../assets/images/onboarding/teacher-attendance.png',
+        imageWebpSrc: '../../assets/images/onboarding/teacher-attendance.webp',
         imageAlt: ''
       },
       {
@@ -22,6 +24,7 @@ const SCHOOL_LEVELS = window.EDUGNAY_CONFIG.grades.map(item => ({ value: item.ke
         description: 'Parents request fetchers, school administrators review them, and guards verify Fetcher IDs before confirming handover.',
         previewLabel: 'Fetcher Pickup preview',
         imageSrc: '../../assets/images/onboarding/fetcher-pickup.png',
+        imageWebpSrc: '../../assets/images/onboarding/fetcher-pickup.webp',
         imageAlt: 'Guard pickup verification screen beside a sample Fetcher ID card'
       },
       {
@@ -30,6 +33,7 @@ const SCHOOL_LEVELS = window.EDUGNAY_CONFIG.grades.map(item => ({ value: item.ke
         description: 'Turn stored attendance, grades, assignments, and teacher insights into reviewable student progress reports.',
         previewLabel: 'Student Progress preview',
         imageSrc: '../../assets/images/onboarding/parent-narrative-report.png',
+        imageWebpSrc: '../../assets/images/onboarding/parent-narrative-report.webp',
         imageAlt: ''
       },
       {
@@ -38,6 +42,7 @@ const SCHOOL_LEVELS = window.EDUGNAY_CONFIG.grades.map(item => ({ value: item.ke
         description: 'Teachers can use stored student records and their own notes to prepare AI-assisted narrative reports before sharing them with families.',
         previewLabel: 'AI Reports preview',
         imageSrc: '../../assets/images/onboarding/ai-report-review.png',
+        imageWebpSrc: '../../assets/images/onboarding/ai-report-review.webp',
         imageAlt: ''
       },
       {
@@ -46,6 +51,7 @@ const SCHOOL_LEVELS = window.EDUGNAY_CONFIG.grades.map(item => ({ value: item.ke
         description: 'Use data already stored in the system to prepare supported school forms for preview and XLSX download.',
         previewLabel: 'School Forms preview',
         imageSrc: '../../assets/images/onboarding/sf-templates.png',
+        imageWebpSrc: '../../assets/images/onboarding/sf-templates.webp',
         imageAlt: ''
       }
     ];
@@ -67,7 +73,10 @@ const SCHOOL_LEVELS = window.EDUGNAY_CONFIG.grades.map(item => ({ value: item.ke
         const hasPreviewImage = Boolean(feature.imageSrc);
         const previewContent = hasPreviewImage
           ? `<div class="onboarding-showcase-preview-media">
-              <img class="onboarding-showcase-preview-image" src="${feature.imageSrc}" alt="${feature.imageAlt || `${feature.previewLabel} screenshot`}" decoding="async" />
+              <picture>
+                <source type="image/webp" srcset="${feature.imageWebpSrc}" />
+                <img class="onboarding-showcase-preview-image" src="${feature.imageSrc}" alt="${feature.imageAlt || `${feature.previewLabel} screenshot`}" decoding="async" />
+              </picture>
             </div>`
           : `<div class="onboarding-showcase-placeholder" role="img" aria-label="${feature.previewLabel} screenshot placeholder">
               <i data-lucide="image" aria-hidden="true"></i>

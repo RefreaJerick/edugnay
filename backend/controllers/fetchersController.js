@@ -2,6 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { getDatabase } = require('../config/database');
+const { setPrivateImageCache } = require('../utils/privateImageCache');
+const { readDisplayImage } = require('../config/imageDisplayCopies');
 const { AVATAR_ERROR, avatarDirectory, avatarMimeType, avatarType, deleteAvatar, saveAvatar } = require('../config/avatars');
 const { writeAuditLog } = require('../utils/auditLog');
 
@@ -409,12 +411,15 @@ async function getPhoto(req, res, next) {
     }
     const mimeType = avatarMimeType(fetcher.photoFilename);
     if (!mimeType) fail('Photo not found.', 404);
-    let bytes;
-    try { bytes = await fs.readFile(path.join(avatarDirectory, fetcher.photoFilename)); }
+    let selected;
+    try {
+      selected = await readDisplayImage(avatarDirectory, fetcher.photoFilename, 'fetcher', mimeType);
+    }
     catch (error) { if (error.code === 'ENOENT') fail('Photo not found.', 404); throw error; }
-    res.set({ 'Content-Type': mimeType, 'Cache-Control': 'private, no-store',
+    res.set({ 'Content-Type': selected.mimeType,
       'Cross-Origin-Resource-Policy': 'same-site', 'X-Content-Type-Options': 'nosniff' });
-    res.status(200).send(bytes);
+    if (setPrivateImageCache(req, res, selected.version)) return res.status(304).end();
+    res.status(200).send(selected.bytes);
   } catch (error) { next(error); }
 }
 

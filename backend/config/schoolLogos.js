@@ -3,6 +3,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const multer = require('multer');
+const { deleteDisplayCopy, ensureDisplayCopy } = require('./imageDisplayCopies');
 
 const logoDirectory = path.resolve(process.env.SCHOOL_LOGO_DIRECTORY || path.join(os.homedir(), '.academix', 'uploads', 'school-logos'));
 const workspaceDirectory = path.resolve(__dirname, '..', '..');
@@ -41,7 +42,14 @@ async function saveSchoolLogo(file) {
   await fs.mkdir(logoDirectory, { recursive: true });
   const name = `${crypto.randomUUID()}${extension}`;
   await fs.writeFile(path.join(logoDirectory, name), file.buffer, { flag: 'wx' });
+  await ensureDisplayCopy(logoDirectory, name, 'logo').catch(() => {});
   return name;
+}
+
+async function deleteSchoolLogo(name) {
+  if (!/^[a-f0-9-]{36}\.(png|jpg|webp)$/.test(name || '')) return;
+  await fs.unlink(path.join(logoDirectory, name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  await deleteDisplayCopy(logoDirectory, name);
 }
 
 function getSchoolLogoUrl(school) {
@@ -50,4 +58,4 @@ function getSchoolLogoUrl(school) {
     ? `/api/schools/${school.id}/logo` : null;
 }
 
-module.exports = { schoolLogoUpload, saveSchoolLogo, getSchoolLogoUrl, logoDirectory, logoExtension };
+module.exports = { schoolLogoUpload, saveSchoolLogo, deleteSchoolLogo, getSchoolLogoUrl, logoDirectory, logoExtension };

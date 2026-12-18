@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const multer = require('multer');
 const { getPrivateStorageDirectory } = require('./privateStorage');
+const { deleteDisplayCopy, ensureDisplayCopy } = require('./imageDisplayCopies');
 
 const avatarDirectory = getPrivateStorageDirectory('AVATAR_DIRECTORY', 'avatars');
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -59,6 +60,7 @@ async function saveAvatar(file) {
     if (error.code !== 'EEXIST') await fs.unlink(filePath).catch(() => {});
     throw error;
   }
+  await ensureDisplayCopy(avatarDirectory, filename, 'avatar').catch(() => {});
   return filename;
 }
 
@@ -67,6 +69,7 @@ async function deleteAvatar(filename) {
   await fs.unlink(path.join(avatarDirectory, filename)).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
+  await deleteDisplayCopy(avatarDirectory, filename);
 }
 
 function avatarFields(user) {

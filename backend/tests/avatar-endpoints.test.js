@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const sharp = require('sharp');
 
 const testDirectory = fsSync.mkdtempSync(path.join(os.tmpdir(), 'academix-avatar-endpoints-'));
 after(async () => {
@@ -25,7 +26,7 @@ async function call(handler, req) {
   const result = { status: 200, data: null, error: null, headers: null };
   const res = {
     status(code) { result.status = code; return this; },
-    set(headers) { result.headers = headers; return this; },
+    set(headers) { result.headers = { ...result.headers, ...headers }; return this; },
     json(data) { result.data = data; return this; },
     send(data) { result.data = data; return this; },
     end() { return this; }
@@ -147,12 +148,14 @@ test('private image responses require a permitted relationship and handle missin
   assert.equal(denied.data, null);
   const missing = await call(getAvatar, { params: { userId: '20' }, user: { id: 20, schoolId: 2, role: 'student' } });
   assert.equal(missing.error.status, 404);
-  await fs.writeFile(path.join(testDirectory, filename), png, { flag: 'wx' });
+  const validPng = await sharp({ create: { width: 4, height: 4, channels: 4,
+    background: '#2477cf' } }).png().toBuffer();
+  await fs.writeFile(path.join(testDirectory, filename), validPng, { flag: 'wx' });
   const allowed = await call(getAvatar, { params: { userId: '20' }, user: { id: 20, schoolId: 2, role: 'student' } });
   assert.equal(allowed.error, null);
   assert.equal(allowed.status, 200);
-  assert.deepEqual(allowed.data, png);
-  assert.equal(allowed.headers['Content-Type'], 'image/png');
-  assert.equal(allowed.headers['Cache-Control'], 'private, no-store');
+  assert.equal((await sharp(allowed.data).metadata()).format, 'webp');
+  assert.equal(allowed.headers['Content-Type'], 'image/webp');
+  assert.equal(allowed.headers['Cache-Control'], 'private, no-cache');
   assert.equal(allowed.headers['X-Content-Type-Options'], 'nosniff');
 });
